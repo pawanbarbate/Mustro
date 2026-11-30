@@ -158,7 +158,7 @@
 
     <!-- Tightened, High-Breathing Subheadline (User Polish Request 1 & 3) -->
     <text x="0" y="172" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif" font-size="16.5" font-weight="500" fill="#94A3B8" letter-spacing="0.1">
-      Local dev stack orchestration — fusing <tspan fill="#38BDF8" font-weight="700">Maestro</tspan> &amp; <tspan fill="#818CF8" font-weight="700">Muster</tspan>.
+      Local dev stack orchestration.
     </text>
 
     <!-- ======================================================================= -->
