@@ -100,7 +100,7 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
         const e = Math.max(s, Math.min(visibleMsg.length, charSelection.end));
         const segments = getAnsiTextSelectionSegments(displayMsg, s, e);
         return (
-          <Text wrap={isWrapMode ? 'wrap' : undefined}>
+          <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
             {!isBadgeShown && <Text color={theme.colors.accent} bold>[JSON] </Text>}
             {res.method && (
               <Text color={theme.colors.borderFocus} bold>{res.method} </Text>
@@ -135,7 +135,7 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
       }
 
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           {!isBadgeShown && <Text color={theme.colors.accent} bold>[JSON] </Text>}
           {res.method && (
             <Text color={theme.colors.borderFocus} bold>{res.method} </Text>
@@ -165,7 +165,7 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
       const e = Math.max(s, Math.min(visibleMsg.length, charSelection.end));
       const segments = getAnsiTextSelectionSegments(msg, s, e);
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           {segments.map((segment, index) => (
             <Text
               key={index}
@@ -187,7 +187,7 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
     // Red error message with cross icon
     if (msg.includes('✖') || log.level === 'error' || log.level === 'ERROR') {
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           <Text color={theme.colors.stopped} bold>✖ </Text>
           <Text color={theme.colors.stopped}>{msg.replace('✖', '').trim()}</Text>
         </Text>
@@ -196,7 +196,7 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
 
     // Retrying warning
     if (msg.includes('Retrying') || log.level === 'warn' || log.level === 'WARN') {
-      return <Text color={theme.colors.warning} wrap={isWrapMode ? 'wrap' : undefined}>{msg}</Text>;
+      return <Text color={theme.colors.warning} wrap={isWrapMode ? 'wrap' : 'truncate-end'}>{msg}</Text>;
     }
 
     // HTTP method and status (e.g. GET /api/auth/me  200  (12 ms))
@@ -205,7 +205,7 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
       const [, method, path, status, latency] = httpMatch;
       const statusCodeColor = (status || '').startsWith('2') ? theme.colors.running : theme.colors.stopped;
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           <Text color={theme.colors.textPrimary}>{method} {path} </Text>
           <Text color={statusCodeColor} bold>{status} </Text>
           <Text color={theme.colors.textMuted}>{latency}</Text>
@@ -218,7 +218,7 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
     if (latencyMatch) {
       const [, prefix, latency] = latencyMatch;
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           <Text color={theme.colors.textPrimary}>{prefix} </Text>
           <Text color={theme.colors.textMuted}>{latency}</Text>
         </Text>
@@ -229,14 +229,14 @@ export const GlobalLogsPanel: React.FC<GlobalLogsPanelProps> = React.memo(({
     if (msg.includes('http://')) {
       const [before, url] = msg.split('http://');
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           <Text color={theme.colors.textPrimary}>{before}</Text>
           <Text color={theme.colors.accent} underline>http://{url}</Text>
         </Text>
       );
     }
 
-    return <Text color={theme.colors.textPrimary} wrap={isWrapMode ? 'wrap' : undefined}>{msg}</Text>;
+    return <Text color={theme.colors.textPrimary} wrap={isWrapMode ? 'wrap' : 'truncate-end'}>{msg}</Text>;
   };
 
   // Filter logs if filter or search active

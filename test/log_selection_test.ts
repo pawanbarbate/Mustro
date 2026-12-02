@@ -21,6 +21,19 @@ async function runLogSelectionTests() {
 
   let state = { ...initialDashboardState };
 
+  // Clicking a panel's own zoom control should target it even when another panel is focused.
+  state = dashboardReducer({ ...initialDashboardState, activePanel: 'serviceLogs' }, {
+    type: 'TOGGLE_MAXIMIZE_PANEL',
+    panel: 'globalLogs'
+  });
+  assert.strictEqual(state.maximizedPanel, 'globalLogs');
+  assert.strictEqual(state.activePanel, 'globalLogs');
+  state = dashboardReducer(state, { type: 'TOGGLE_MAXIMIZE_PANEL', panel: 'serviceLogs' });
+  assert.strictEqual(state.maximizedPanel, 'serviceLogs');
+  assert.strictEqual(state.activePanel, 'serviceLogs');
+
+  state = { ...initialDashboardState };
+
   // Test 1: EXTEND_LOG_SELECTION sets anchor and advances head
   console.log('\n[Test 1] Testing EXTEND_LOG_SELECTION (Shift+Down)...');
   assert.strictEqual(state.serviceSelectionAnchor, null);

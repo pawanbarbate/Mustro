@@ -1033,6 +1033,7 @@ export function dashboardReducer(state: DashboardState, action: DashboardAction)
       const nextMaximized = state.maximizedPanel === target ? 'none' : target;
       return {
         ...state,
+        activePanel: action.panel ?? state.activePanel,
         maximizedPanel: nextMaximized
       };
     }

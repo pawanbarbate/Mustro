@@ -290,7 +290,6 @@ async function runExpandedJsonWheelScrollTest() {
             isFocused
             selectedLogId="wheel-json"
             scrollOffset={state.serviceLogScroll}
-            jsonLineScrollById={state.serviceJsonLineScrollById}
             expandedLogIds={state.serviceExpandedLogIds}
             onFocus={() => dispatch({ type: 'SET_ACTIVE_PANEL', panel: 'serviceLogs' })}
           />
@@ -322,8 +321,24 @@ async function runExpandedJsonWheelScrollTest() {
       }
       throw new Error(`Missing expanded JSON line region: ${id}`);
     };
+    const findRegionWithPrefix = (prefix: string) => {
+      for (let y = 1; y <= 30; y++) {
+        for (let x = 1; x <= 100; x++) {
+          const region = clickManagerRef.current?.findRegionAt(x, y);
+          if (region?.id.startsWith(prefix)) return region;
+        }
+      }
+      throw new Error(`Missing expanded JSON line region starting with: ${prefix}`);
+    };
 
-    const serviceLogRow = findRegion('service-log-row-0');
+    const serviceLogRow = findRegionWithPrefix('service-json-line-0-');
+    stdin.write('\x1b[B');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.strictEqual(latestState.serviceLogScroll, 0, 'Down arrow should scroll the expanded JSON with the service log pane');
+    stdin.write('\x1b[A');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.strictEqual(latestState.serviceLogScroll, 1, 'Up arrow should scroll the expanded JSON with the service log pane');
+
     stdin.write(`\x1b[<64;${Math.max(serviceLogRow.minX + 1, viewport.leftPanelWidth + 2)};${serviceLogRow.minY}M`);
     await new Promise(resolve => setTimeout(resolve, 30));
     assert.strictEqual(latestState.serviceLogScroll, 2, 'Service wheel should scroll the outer log list');

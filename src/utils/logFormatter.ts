@@ -409,12 +409,14 @@ export interface WindowedLogsResult {
 function getLogLineWeight(
   log: LogEntry,
   expandedLogIds: Record<string | number, boolean>,
-  maxJsonLines: number
+  maxJsonLines: number,
+  expandedJsonUsesPanelScroll = false
 ): number {
   if (!expandedLogIds[log.id]) return 1;
   const jsonRes = parseJsonLog(log.message);
   if (!jsonRes.isJson || !jsonRes.parsed) return 1;
-  return 1 + Math.min(formatJsonToHighlightedLines(jsonRes.parsed).length, maxJsonLines);
+  const jsonLineCount = formatJsonToHighlightedLines(jsonRes.parsed).length;
+  return 1 + (expandedJsonUsesPanelScroll ? jsonLineCount : Math.min(jsonLineCount, maxJsonLines));
 }
 
 export function getLogScrollOffsetForEntry(params: {
@@ -422,22 +424,28 @@ export function getLogScrollOffsetForEntry(params: {
   availableLines: number;
   expandedLogIds: Record<string | number, boolean>;
   logId: string | number;
+  expandedJsonUsesPanelScroll?: boolean;
 }): number {
-  const { logs, availableLines, expandedLogIds, logId } = params;
+  const { logs, availableLines, expandedLogIds, logId, expandedJsonUsesPanelScroll = false } = params;
   const budget = Math.max(1, availableLines);
   const maxJsonLines = Math.max(1, budget - 1);
   const logIndex = logs.findIndex(log => String(log.id) === String(logId));
   if (logIndex < 0) return 0;
 
   let totalLines = 0;
+  let targetStartLine = 0;
   let targetEndLine = 0;
   logs.forEach((log, index) => {
-    totalLines += getLogLineWeight(log, expandedLogIds, maxJsonLines);
+    if (index === logIndex) targetStartLine = totalLines;
+    totalLines += getLogLineWeight(log, expandedLogIds, maxJsonLines, expandedJsonUsesPanelScroll);
     if (index === logIndex) targetEndLine = totalLines;
   });
 
   const maxScroll = Math.max(0, totalLines - budget);
-  return Math.max(0, Math.min(maxScroll, totalLines - targetEndLine));
+  const desiredOffset = expandedJsonUsesPanelScroll
+    ? totalLines - budget - targetStartLine
+    : totalLines - targetEndLine;
+  return Math.max(0, Math.min(maxScroll, desiredOffset));
 }
 
 /**
@@ -451,8 +459,16 @@ export function calculateVisibleLogWindow(params: {
   scrollOffset: number;
   expandedLogIds?: Record<string | number, boolean>;
   isWrapMode?: boolean;
+  expandedJsonUsesPanelScroll?: boolean;
 }): WindowedLogsResult {
-  const { logs, availableLines, scrollOffset, expandedLogIds = {}, isWrapMode = false } = params;
+  const {
+    logs,
+    availableLines,
+    scrollOffset,
+    expandedLogIds = {},
+    isWrapMode = false,
+    expandedJsonUsesPanelScroll = false
+  } = params;
   const totalLogs = logs.length;
   const budget = Math.max(1, availableLines);
 
@@ -474,7 +490,12 @@ export function calculateVisibleLogWindow(params: {
     };
   }
 
-  const weights = logs.map(log => getLogLineWeight(log, expandedLogIds, maxJsonLines));
+  const weights = logs.map(log => getLogLineWeight(
+    log,
+    expandedLogIds,
+    maxJsonLines,
+    expandedJsonUsesPanelScroll
+  ));
   const totalLines = weights.reduce((sum, weight) => sum + weight, 0);
   const maxScroll = Math.max(0, totalLines - budget);
   const effectiveOffset = Math.max(0, Math.min(scrollOffset, maxScroll));

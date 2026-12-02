@@ -74,7 +74,8 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
           logs: getPanelLogs(panel),
           availableLines: getPanelAvailableLines(panel),
           expandedLogIds: nextExpandedLogIds,
-          logId
+          logId,
+          expandedJsonUsesPanelScroll: panel === 'service'
         });
     dispatch({ type: 'TOGGLE_LOG_EXPANSION', logId, panel, scrollOffset });
   };
@@ -147,7 +148,8 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
       availableLines: getPanelAvailableLines(panel),
       scrollOffset: panel === 'service' ? state.serviceLogScroll : state.globalLogScroll,
       expandedLogIds,
-      isWrapMode: state.isWrapMode
+      isWrapMode: state.isWrapMode,
+      expandedJsonUsesPanelScroll: panel === 'service'
     });
   };
   const getPanelJsonSelectionText = (panel: 'service' | 'global'): string | null => {
@@ -350,19 +352,6 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
     }
   };
 
-  const handleScrollServiceJson = (delta: number, logId?: string | number) => {
-    const logs = state.activeTab === 'errors' ? (selectedService?.errorLogs || []) : (selectedService?.logs || []);
-    const curLog = logId !== undefined
-      ? logs.find(log => String(log.id) === String(logId))
-      : logs.find(log => String(log.id) === String(state.serviceSelectedLogId)) || logs[state.serviceSelectedLogIndex];
-    if (!curLog) return;
-    const jsonRes = parseJsonLog(curLog.message);
-    const fullLines = jsonRes.isJson && jsonRes.parsed ? formatJsonToHighlightedLines(jsonRes.parsed) : [];
-    const maxJsonLines = getVisiblePanelLogs('service').maxJsonLines;
-    const maxScroll = Math.max(0, fullLines.length - maxJsonLines);
-    dispatch({ type: 'SCROLL_JSON_LINES', delta, maxScroll, logId: curLog.id, panel: 'service' });
-  };
-
   const handleScrollGlobalJson = (delta: number, logId?: string | number) => {
     const visibleLogs = getVisiblePanelLogs('global').visibleLogs;
     const curLog = logId !== undefined
@@ -443,16 +432,13 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
               selectionAnchorLogId={state.serviceSelectionAnchorLogId}
               charSelection={state.serviceCharSelection}
               jsonTextSelection={state.serviceJsonTextSelection}
-              jsonLineScroll={state.serviceJsonLineScroll}
-              jsonLineScrollById={state.serviceJsonLineScrollById}
               expandedLogIds={state.serviceExpandedLogIds}
               copiedLogId={state.copiedLogId}
               onRestart={() => handleRestart(state.selectedIndex)}
               onToggleStop={() => handleToggleStop(state.selectedIndex)}
               onSelectTab={(tab) => dispatch({ type: 'SET_ACTIVE_TAB', tab })}
               onToggleWrap={() => dispatch({ type: 'TOGGLE_WRAP_MODE' })}
-              onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL' })}
-              onScrollJson={handleScrollServiceJson}
+              onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL', panel: 'serviceLogs' })}
               onFocus={() => dispatch({ type: 'SET_ACTIVE_PANEL', panel: 'serviceLogs' })}
               onCopyCurrent={handleCopyCurrent}
               onCopyLog={handleCopyLog}
@@ -489,7 +475,7 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
               onCycleFilter={() => dispatch({ type: 'CYCLE_FILTER' })}
               onToggleLive={() => dispatch({ type: 'TOGGLE_LIVE' })}
               onToggleWrap={() => dispatch({ type: 'TOGGLE_WRAP_MODE' })}
-              onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL' })}
+              onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL', panel: 'globalLogs' })}
               onScrollJson={handleScrollGlobalJson}
               onFocus={() => dispatch({ type: 'SET_ACTIVE_PANEL', panel: 'globalLogs' })}
               onCopyCurrent={handleCopyGlobalCurrent}
@@ -563,16 +549,13 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
                 selectionAnchorLogId={state.serviceSelectionAnchorLogId}
                 charSelection={state.serviceCharSelection}
                 jsonTextSelection={state.serviceJsonTextSelection}
-                jsonLineScroll={state.serviceJsonLineScroll}
-                jsonLineScrollById={state.serviceJsonLineScrollById}
                 expandedLogIds={state.serviceExpandedLogIds}
                 copiedLogId={state.copiedLogId}
                 onRestart={() => handleRestart(state.selectedIndex)}
                 onToggleStop={() => handleToggleStop(state.selectedIndex)}
                 onSelectTab={(tab) => dispatch({ type: 'SET_ACTIVE_TAB', tab })}
                 onToggleWrap={() => dispatch({ type: 'TOGGLE_WRAP_MODE' })}
-                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL' })}
-                onScrollJson={handleScrollServiceJson}
+                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL', panel: 'serviceLogs' })}
                 onFocus={() => dispatch({ type: 'SET_ACTIVE_PANEL', panel: 'serviceLogs' })}
                 onCopyCurrent={handleCopyCurrent}
                 onCopyLog={handleCopyLog}
@@ -606,7 +589,7 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
                 onCycleFilter={() => dispatch({ type: 'CYCLE_FILTER' })}
                 onToggleLive={() => dispatch({ type: 'TOGGLE_LIVE' })}
                 onToggleWrap={() => dispatch({ type: 'TOGGLE_WRAP_MODE' })}
-                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL' })}
+                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL', panel: 'globalLogs' })}
                 onScrollJson={handleScrollGlobalJson}
                 onFocus={() => dispatch({ type: 'SET_ACTIVE_PANEL', panel: 'globalLogs' })}
                 onCopyCurrent={handleCopyGlobalCurrent}
@@ -659,16 +642,13 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
                 selectionAnchorLogId={state.serviceSelectionAnchorLogId}
                 charSelection={state.serviceCharSelection}
                 jsonTextSelection={state.serviceJsonTextSelection}
-                jsonLineScroll={state.serviceJsonLineScroll}
-                jsonLineScrollById={state.serviceJsonLineScrollById}
                 expandedLogIds={state.serviceExpandedLogIds}
                 copiedLogId={state.copiedLogId}
                 onRestart={() => handleRestart(state.selectedIndex)}
                 onToggleStop={() => handleToggleStop(state.selectedIndex)}
                 onSelectTab={(tab) => dispatch({ type: 'SET_ACTIVE_TAB', tab })}
                 onToggleWrap={() => dispatch({ type: 'TOGGLE_WRAP_MODE' })}
-                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL' })}
-                onScrollJson={handleScrollServiceJson}
+                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL', panel: 'serviceLogs' })}
                 onFocus={() => dispatch({ type: 'SET_ACTIVE_PANEL', panel: 'serviceLogs' })}
                 onCopyCurrent={handleCopyCurrent}
                 onCopyLog={handleCopyLog}
@@ -700,7 +680,7 @@ export const Mustro: React.FC<MustroProps> = ({ config, onOpenConfig, onSwitchCo
                 onCycleFilter={() => dispatch({ type: 'CYCLE_FILTER' })}
                 onToggleLive={() => dispatch({ type: 'TOGGLE_LIVE' })}
                 onToggleWrap={() => dispatch({ type: 'TOGGLE_WRAP_MODE' })}
-                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL' })}
+                onToggleMaximize={() => dispatch({ type: 'TOGGLE_MAXIMIZE_PANEL', panel: 'globalLogs' })}
                 onScrollJson={handleScrollGlobalJson}
                 onFocus={() => dispatch({ type: 'SET_ACTIVE_PANEL', panel: 'globalLogs' })}
                 onCopyCurrent={handleCopyGlobalCurrent}
