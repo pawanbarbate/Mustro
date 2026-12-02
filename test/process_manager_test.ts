@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { AddressInfo, createServer } from 'node:net';
 import { processManager } from '../src/services/processManager.js';
 import { LogEntry, ServiceStatus } from '../src/types/index.js';
 import { ServiceConfig } from '../src/types/config.js';
@@ -24,6 +26,35 @@ async function runProcessManagerTests() {
       statusChanges.push({ name: serviceName, status, pid });
     }
   };
+
+  const occupiedServer = createServer();
+  await new Promise<void>((resolve, reject) => {
+    occupiedServer.once('error', reject);
+    occupiedServer.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const address = occupiedServer.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('Failed to obtain temporary occupied test port');
+    }
+    const occupiedService: ServiceConfig = {
+      name: 'occupied-port-test',
+      path: '.',
+      command: 'node -e "setInterval(() => {}, 1000)"',
+      port: (address as AddressInfo).port,
+      autoStart: true
+    };
+    const occupiedPid = await processManager.startService(occupiedService, callbacks);
+    assert.equal(occupiedPid, null, 'A service should not spawn when its configured port is occupied');
+    const portConflictLog = logsReceived.find(log => log.message.includes('is already in use'));
+    assert.ok(portConflictLog, 'The port conflict should be reported in the service logs');
+    assert.equal(portConflictLog.service, occupiedService.name);
+    assert.equal(processManager.isRunning(occupiedService.name), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      occupiedServer.close(error => error ? reject(error) : resolve());
+    });
+  }
 
   // STEP 1: Spawn service
   console.log('[STEP 1] Starting service "test-api"...');

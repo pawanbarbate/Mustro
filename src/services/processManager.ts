@@ -299,6 +299,19 @@ class ProcessManager {
       return null;
     }
 
+    if (typeof service.port === 'number' && await this.probeTcpPort(service.port)) {
+      const errMsg = `Port ${service.port} is already in use; "${service.name}" was not started.`;
+      callbacks.onLog(service.name, {
+        id: `err-${service.name}-${Date.now()}-${this.logCounter++}`,
+        timestamp: this.formatTime(),
+        service: service.name,
+        message: `✖ ${errMsg}`,
+        level: 'error'
+      });
+      callbacks.onStatusChange(service.name, 'stopped', undefined, errMsg, 'PORT IN USE');
+      return null;
+    }
+
     callbacks.onStatusChange(service.name, 'starting');
 
     const customEnv: Record<string, string> = {};

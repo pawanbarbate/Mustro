@@ -25,8 +25,6 @@ export interface ServiceDetailPanelProps {
   selectionAnchorLogId?: string | number | null;
   charSelection?: { start: number; end: number } | null;
   jsonTextSelection?: JsonTextSelection | null;
-  jsonLineScroll?: number;
-  jsonLineScrollById?: Record<string | number, number>;
   expandedLogIds?: Record<string | number, boolean>;
   copiedLogId?: string | number | null;
   onRestart?: () => void;
@@ -34,7 +32,6 @@ export interface ServiceDetailPanelProps {
   onSelectTab?: (tab: ActiveTab) => void;
   onToggleWrap?: () => void;
   onToggleMaximize?: () => void;
-  onScrollJson?: (delta: number, logId?: string | number) => void;
   onFocus?: () => void;
   onCopyCurrent?: () => void;
   onCopyLog?: (log: LogEntry) => void;
@@ -67,8 +64,6 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
   selectionAnchorLogId = null,
   charSelection = null,
   jsonTextSelection = null,
-  jsonLineScroll = 0,
-  jsonLineScrollById = {},
   expandedLogIds = {},
   copiedLogId = null,
   onRestart,
@@ -76,7 +71,6 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
   onSelectTab,
   onToggleWrap,
   onToggleMaximize,
-  onScrollJson,
   onFocus,
   onCopyCurrent,
   onCopyLog,
@@ -188,7 +182,7 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
         const e = Math.max(s, Math.min(visibleMsg.length, charSelection.end));
         const segments = getAnsiTextSelectionSegments(displayMsg, s, e);
         return (
-          <Text wrap={isWrapMode ? 'wrap' : undefined}>
+          <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
             {!isBadgeShown && <Text color={theme.colors.accent} bold>[JSON] </Text>}
             {res.method && <Text color={theme.colors.borderFocus} bold>{res.method} </Text>}
             {res.path && <Text color={theme.colors.textPrimary}>{res.path} </Text>}
@@ -217,7 +211,7 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
       }
 
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           {!isBadgeShown && <Text color={theme.colors.accent} bold>[JSON] </Text>}
           {res.method && (
             <Text color={theme.colors.borderFocus} bold>{res.method} </Text>
@@ -248,7 +242,7 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
       const e = Math.max(s, Math.min(visibleStr.length, charSelection.end));
       const segments = getAnsiTextSelectionSegments(displayStr, s, e);
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           {segments.map((segment, index) => (
             <Text
               key={index}
@@ -269,7 +263,7 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
 
     if (displayStr.includes('✖')) {
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           <Text color={theme.colors.stopped} bold>✖ </Text>
           <Text color={theme.colors.stopped}>{displayStr.replace('✖', '').trim()}</Text>
         </Text>
@@ -282,7 +276,7 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
       const [, method, path, statusCode, latency] = httpMatch;
       const statusCodeColor = (statusCode || '').startsWith('2') ? theme.colors.running : theme.colors.stopped;
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           <Text color={theme.colors.accent} bold>{method} </Text>
           <Text color={theme.colors.textPrimary}>{path}  </Text>
           <Text color={statusCodeColor} bold>{statusCode}  </Text>
@@ -294,14 +288,14 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
     if (displayStr.includes('http://')) {
       const [before, url] = displayStr.split('http://');
       return (
-        <Text wrap={isWrapMode ? 'wrap' : undefined}>
+        <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
           <Text color={theme.colors.textPrimary}>{before}</Text>
           <Text color={theme.colors.accent} underline>http://{url}</Text>
         </Text>
       );
     }
 
-    return <Text color={theme.colors.textPrimary} wrap={isWrapMode ? 'wrap' : undefined}>{displayStr}</Text>;
+    return <Text color={theme.colors.textPrimary} wrap={isWrapMode ? 'wrap' : 'truncate-end'}>{displayStr}</Text>;
   };
 
   const currentLogs: LogEntry[] = activeTab === 'errors'
@@ -326,7 +320,8 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
     availableLines: availableLogLines,
     scrollOffset,
     expandedLogIds,
-    isWrapMode
+    isWrapMode,
+    expandedJsonUsesPanelScroll: true
   });
 
   const resolvedSelectedIndex = selectedLogId === null
@@ -601,20 +596,12 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
             let jsonLineStart = 0;
             if (isExpanded && jsonResult.parsed && maxJsonLines > 0) {
               const fullLines = formatJsonToHighlightedLines(jsonResult.parsed);
-              const renderedJsonLineCount = Math.min(fullLines.length, maxJsonLines);
-              const maxScroll = Math.max(0, fullLines.length - maxJsonLines);
-              const storedOffset = jsonLineScrollById[log.id]
-                ?? (Object.keys(jsonLineScrollById).length === 0 ? jsonLineScroll : 0);
-              const offset = Math.max(0, Math.min(maxScroll, storedOffset));
               const firstVisibleJsonLine = Math.max(0, visibleRange.startLine - 1);
-              const lastVisibleJsonLine = Math.min(renderedJsonLineCount, visibleRange.endLine - 1);
+              const lastVisibleJsonLine = Math.min(fullLines.length, visibleRange.endLine - 1);
               const visibleJsonLineCount = Math.max(0, lastVisibleJsonLine - firstVisibleJsonLine);
-              jsonLineStart = Math.min(
-                fullLines.length - visibleJsonLineCount,
-                offset + firstVisibleJsonLine
-              );
+              jsonLineStart = firstVisibleJsonLine;
               highlightedLines = fullLines.slice(jsonLineStart, jsonLineStart + visibleJsonLineCount);
-              if (fullLines.length > maxJsonLines) {
+              if (fullLines.length > maxJsonLines && visibleJsonLineCount > 0) {
                 jsonScrollInfo = {
                   start: jsonLineStart + 1,
                   end: Math.min(fullLines.length, jsonLineStart + highlightedLines.length),
@@ -686,33 +673,11 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
                           </Clickable>
                           {isExpanded && jsonScrollInfo && (
                             <Box flexDirection="row" alignItems="center" marginLeft={1}>
-                              <Clickable
-                                onClick={() => {
-                                  onFocus?.();
-                                  onSelectLogIndex?.(index, false, log.id);
-                                  onScrollJson?.(-1, log.id);
-                                }}
-                              >
-                                <Box backgroundColor={theme.colors.card} paddingX={1} marginRight={1}>
-                                  <Text color={jsonScrollInfo.start > 1 ? theme.colors.accent : theme.colors.textMuted} bold>▲</Text>
-                                </Box>
-                              </Clickable>
                               <Box backgroundColor={theme.colors.card} paddingX={1} marginRight={1}>
                                 <Text color={theme.colors.warning} bold>
                                   [{jsonScrollInfo.start}-{jsonScrollInfo.end}/{jsonScrollInfo.total} lines]
                                 </Text>
                               </Box>
-                              <Clickable
-                                onClick={() => {
-                                  onFocus?.();
-                                  onSelectLogIndex?.(index, false, log.id);
-                                  onScrollJson?.(1, log.id);
-                                }}
-                              >
-                                <Box backgroundColor={theme.colors.card} paddingX={1}>
-                                  <Text color={jsonScrollInfo.end < jsonScrollInfo.total ? theme.colors.accent : theme.colors.textMuted} bold>▼</Text>
-                                </Box>
-                              </Clickable>
                             </Box>
                           )}
                         </Box>
@@ -732,7 +697,7 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
                   </Clickable>
                 )}
 
-                {/* 2. Inline Expanded JSON View: with vertical scroll track */}
+                {/* 2. Inline Expanded JSON View */}
                 {isExpanded && highlightedLines.length > 0 && (
                   <Box flexDirection="row" paddingLeft={12} marginTop={0} marginBottom={0}>
                     <Box flexDirection="column" flexGrow={1}>
@@ -767,23 +732,6 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
                         </Clickable>
                       ))}
                     </Box>
-                    {jsonScrollInfo && jsonScrollInfo.total > maxJsonLines && (
-                      <Box flexDirection="column" width={1} alignItems="center" marginLeft={1}>
-                        {highlightedLines.map((_, idx) => {
-                          const total = jsonScrollInfo.total;
-                          const start = jsonScrollInfo.start - 1;
-                          const thumbHeight = Math.max(1, Math.round((maxJsonLines / total) * maxJsonLines));
-                          const maxScroll = Math.max(1, total - maxJsonLines);
-                          const thumbPos = Math.round((start / maxScroll) * Math.max(0, maxJsonLines - thumbHeight));
-                          const isThumb = idx >= thumbPos && idx < thumbPos + thumbHeight;
-                          return (
-                            <Text key={idx} color={isThumb ? theme.colors.accent : theme.colors.borderSubtle} bold={isThumb}>
-                              {isThumb ? '█' : '│'}
-                            </Text>
-                          );
-                        })}
-                      </Box>
-                    )}
                   </Box>
                 )}
               </Box>
@@ -851,7 +799,7 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = React.memo(
                           const sel = err.message.slice(s, e);
                           const after = err.message.slice(e);
                           return (
-                            <Text wrap={isWrapMode ? 'wrap' : undefined}>
+                            <Text wrap={isWrapMode ? 'wrap' : 'truncate-end'}>
                               <Text color={theme.colors.stopped}>{before}</Text>
                               <Text backgroundColor="#0284C7" color="#FFFFFF" bold>{sel}</Text>
                               <Text color={theme.colors.stopped}>{after}</Text>

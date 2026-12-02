@@ -109,7 +109,8 @@ export function useTerminalInput({
         availableLines,
         scrollOffset: panel === 'service' ? curState.serviceLogScroll : curState.globalLogScroll,
         expandedLogIds,
-        isWrapMode: curState.isWrapMode
+        isWrapMode: curState.isWrapMode,
+        expandedJsonUsesPanelScroll: panel === 'service'
       });
     };
 
@@ -134,9 +135,7 @@ export function useTerminalInput({
       return { maxScroll, maxJsonLines, totalLines: fullLines.length };
     };
 
-    const getJsonScrollOffset = (panel: 'service' | 'global', log: LogEntry) => panel === 'service'
-      ? stateRef.current.serviceJsonLineScrollById[log.id] || 0
-      : stateRef.current.globalJsonLineScroll;
+    const getJsonScrollOffset = () => stateRef.current.globalJsonLineScroll;
 
     const getVisibleLogsSlice = (requestedPanel?: 'service' | 'global'): LogEntry[] => {
       const panel = requestedPanel || (stateRef.current.activePanel === 'globalLogs' ? 'global' : 'service');
@@ -592,8 +591,10 @@ export function useTerminalInput({
 
     if (input === '[' || input === ']') {
       const expLog = getActiveExpandedLog(activeLogPanel);
-      const bounds = expLog ? getJsonScrollBounds(activeLogPanel, expLog) : { maxScroll: 0 };
-      if (expLog && bounds.maxScroll > 0) {
+      const bounds = activeLogPanel === 'global' && expLog
+        ? getJsonScrollBounds('global', expLog)
+        : { maxScroll: 0 };
+      if (activeLogPanel === 'global' && expLog && bounds.maxScroll > 0) {
         dispatch({
           type: 'SCROLL_JSON_LINES',
           delta: input === '[' ? -5 : 5,
@@ -645,10 +646,9 @@ export function useTerminalInput({
         dispatch({ type: 'NAVIGATE_SERVICES', delta: -1 });
       } else if (state.activePanel === 'serviceLogs') {
         const expLog = getActiveExpandedLog('service');
-        const bounds = expLog ? getJsonScrollBounds('service', expLog) : { maxScroll: 0 };
 
-        if (!isShift && expLog && bounds.maxScroll > 0 && getJsonScrollOffset('service', expLog) > 0) {
-          dispatch({ type: 'SCROLL_JSON_LINES', delta: -1, maxScroll: bounds.maxScroll, logId: expLog.id, panel: 'service' });
+        if (!isShift && expLog) {
+          dispatch({ type: 'SCROLL_SERVICE_LOGS', delta: 1, maxScroll: getServiceMaxScroll() });
         } else if (isShift) {
           const visible = getVisibleLogsSlice();
           const maxIdx = Math.max(0, visible.length - 1);
@@ -664,7 +664,7 @@ export function useTerminalInput({
         const expLog = getActiveExpandedLog('global');
         const bounds = expLog ? getJsonScrollBounds('global', expLog) : { maxScroll: 0 };
 
-        if (!isShift && expLog && bounds.maxScroll > 0 && getJsonScrollOffset('global', expLog) > 0) {
+        if (!isShift && expLog && bounds.maxScroll > 0 && getJsonScrollOffset() > 0) {
           dispatch({ type: 'SCROLL_JSON_LINES', delta: -1, maxScroll: bounds.maxScroll, logId: expLog.id, panel: 'global' });
         } else if (isShift) {
           const visible = getVisibleLogsSlice();
@@ -687,10 +687,9 @@ export function useTerminalInput({
         dispatch({ type: 'NAVIGATE_SERVICES', delta: 1 });
       } else if (state.activePanel === 'serviceLogs') {
         const expLog = getActiveExpandedLog('service');
-        const bounds = expLog ? getJsonScrollBounds('service', expLog) : { maxScroll: 0 };
 
-        if (!isShift && expLog && bounds.maxScroll > 0 && getJsonScrollOffset('service', expLog) < bounds.maxScroll) {
-          dispatch({ type: 'SCROLL_JSON_LINES', delta: 1, maxScroll: bounds.maxScroll, logId: expLog.id, panel: 'service' });
+        if (!isShift && expLog) {
+          dispatch({ type: 'SCROLL_SERVICE_LOGS', delta: -1, maxScroll: getServiceMaxScroll() });
         } else if (isShift) {
           const visible = getVisibleLogsSlice();
           const maxIdx = Math.max(0, visible.length - 1);
@@ -710,7 +709,7 @@ export function useTerminalInput({
         const expLog = getActiveExpandedLog('global');
         const bounds = expLog ? getJsonScrollBounds('global', expLog) : { maxScroll: 0 };
 
-        if (!isShift && expLog && bounds.maxScroll > 0 && getJsonScrollOffset('global', expLog) < bounds.maxScroll) {
+        if (!isShift && expLog && bounds.maxScroll > 0 && getJsonScrollOffset() < bounds.maxScroll) {
           dispatch({ type: 'SCROLL_JSON_LINES', delta: 1, maxScroll: bounds.maxScroll, logId: expLog.id, panel: 'global' });
         } else if (isShift) {
           const visible = getVisibleLogsSlice();

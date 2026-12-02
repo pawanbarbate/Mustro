@@ -557,6 +557,41 @@ async function runInlineLogSelectorTests() {
   const maxScroll = Math.max(0, largeLines.length - maxJsonLines);
   assert.ok(maxScroll >= 43, `maxScroll should be >= 43 lines (got ${maxScroll})`);
 
+  const serviceJsonLog: LogEntry = {
+    id: 'service-panel-json',
+    timestamp: '12:00:00',
+    service: 'auth-service',
+    level: 'info',
+    message: largeJsonRaw
+  };
+  const serviceJsonLogs = [serviceJsonLog];
+  const serviceExpandedIds = { [serviceJsonLog.id]: true };
+  const serviceTopOffset = getLogScrollOffsetForEntry({
+    logs: serviceJsonLogs,
+    availableLines: 8,
+    expandedLogIds: serviceExpandedIds,
+    logId: serviceJsonLog.id,
+    expandedJsonUsesPanelScroll: true
+  });
+  const serviceJsonTop = calculateVisibleLogWindow({
+    logs: serviceJsonLogs,
+    availableLines: 8,
+    scrollOffset: serviceTopOffset,
+    expandedLogIds: serviceExpandedIds,
+    expandedJsonUsesPanelScroll: true
+  });
+  assert.ok(serviceJsonTop.maxScroll > 40, 'Service scroll range should include the complete expanded JSON');
+  assert.deepStrictEqual(serviceJsonTop.visibleLineRanges, [{ startLine: 0, endLine: 8 }]);
+  const serviceJsonScrolled = calculateVisibleLogWindow({
+    logs: serviceJsonLogs,
+    availableLines: 8,
+    scrollOffset: serviceTopOffset - 1,
+    expandedLogIds: serviceExpandedIds,
+    expandedJsonUsesPanelScroll: true
+  });
+  assert.deepStrictEqual(serviceJsonScrolled.visibleLineRanges, [{ startLine: 1, endLine: 9 }]);
+  console.log('✔ Service pane scrolling advances through all expanded JSON lines');
+
   let pagingState = { ...initialDashboardState };
   // Simulate PageDown: jump by +5 lines
   pagingState = dashboardReducer(pagingState, { type: 'SCROLL_JSON_LINES', delta: 5, maxScroll, panel: 'service' });
