@@ -13,6 +13,7 @@ export interface ServiceConfig {
 export interface OrchestratorSettings {
   bootStaggerMs?: number;
   maxConcurrentBoot?: number;
+  maxLogLines?: number;
 }
 
 export interface MustroConfig {

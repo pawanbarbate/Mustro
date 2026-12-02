@@ -25,6 +25,90 @@ export const FILTER_OPTIONS = [
   'WORKER'
 ];
 
+export const DEFAULT_MAX_LOG_LINES = 10000;
+export const DEFAULT_MAX_ERROR_LINES = 2000;
+
+/**
+ * Appends incoming entries to an existing log array while enforcing a max retention cap
+ * without unnecessary intermediate allocations when the array is under capacity.
+ */
+export function appendLogsWithCap<T>(existing: T[], incoming: T[], cap: number): T[] {
+  if (cap <= 0 || incoming.length === 0) return existing;
+  if (incoming.length >= cap) {
+    return incoming.slice(-cap);
+  }
+  const overflow = existing.length + incoming.length - cap;
+  if (overflow <= 0) {
+    return existing.concat(incoming);
+  }
+  return existing.slice(overflow).concat(incoming);
+}
+
+/**
+ * Applies a batch of incoming logs to global and per-service buffers in a single state pass.
+ */
+function applyLogBatchToState(
+  state: DashboardState,
+  entries: { serviceName: string; log: LogEntry }[]
+): DashboardState {
+  const maxLogs = state.maxLogLines ?? DEFAULT_MAX_LOG_LINES;
+  const maxErrors = state.maxErrorLines ?? DEFAULT_MAX_ERROR_LINES;
+
+  const incomingGlobal: LogEntry[] = [];
+  const byService = new Map<string, { logs: LogEntry[]; errors: LogEntry[] }>();
+
+  for (const entry of entries) {
+    incomingGlobal.push(entry.log);
+    const key = entry.serviceName.toLowerCase();
+    let bucket = byService.get(key);
+    if (!bucket) {
+      bucket = { logs: [], errors: [] };
+      byService.set(key, bucket);
+    }
+    bucket.logs.push(entry.log);
+    if (entry.log.level === 'error' || entry.log.level === 'ERROR') {
+      bucket.errors.push(entry.log);
+    }
+  }
+
+  const nextGlobal = appendLogsWithCap(state.globalLogs, incomingGlobal, maxLogs);
+
+  let totalErrors = 0;
+  const nextServices = state.services.map(s => {
+    const bucket = byService.get(s.name.toLowerCase());
+    if (!bucket) {
+      totalErrors += s.errors || 0;
+      return s;
+    }
+
+    const nextLogs = appendLogsWithCap(s.logs || [], bucket.logs, maxLogs);
+    const hasNewErrors = bucket.errors.length > 0;
+    const nextErrors = hasNewErrors
+      ? appendLogsWithCap(s.errorLogs || [], bucket.errors, maxErrors)
+      : (s.errorLogs || []);
+    const updatedErrors = s.errors + bucket.errors.length;
+    totalErrors += updatedErrors;
+
+    return {
+      ...s,
+      logs: nextLogs,
+      errorLogs: nextErrors,
+      errors: updatedErrors,
+      lastError: hasNewErrors ? bucket.errors[bucket.errors.length - 1]!.message : s.lastError
+    };
+  });
+
+  return {
+    ...state,
+    globalLogs: nextGlobal,
+    services: nextServices,
+    metrics: {
+      ...state.metrics,
+      errorsTotal: totalErrors
+    }
+  };
+}
+
 export interface DashboardState {
   selectedIndex: number;
   activeTab: ActiveTab;
@@ -69,6 +153,8 @@ export interface DashboardState {
   globalExpandedLogIds: Record<string | number, boolean>;
   copiedLogId: string | number | null;
   maximizedPanel: 'none' | 'serviceLogs' | 'globalLogs' | 'services';
+  maxLogLines: number;
+  maxErrorLines: number;
 }
 
 export const initialDashboardState: DashboardState = {
@@ -112,7 +198,9 @@ export const initialDashboardState: DashboardState = {
   serviceExpandedLogIds: {},
   globalExpandedLogIds: {},
   copiedLogId: null,
-  maximizedPanel: 'none'
+  maximizedPanel: 'none',
+  maxLogLines: DEFAULT_MAX_LOG_LINES,
+  maxErrorLines: DEFAULT_MAX_ERROR_LINES
 };
 
 export function configToServices(config?: MustroConfig): Service[] {
@@ -148,6 +236,11 @@ export function createInitialDashboardState(config?: MustroConfig): DashboardSta
     : ['All Services'];
 
   const now = new Date().toTimeString().split(' ')[0] || '00:00:00';
+  const configuredMax = config?.settings?.maxLogLines;
+  const maxLogLines = typeof configuredMax === 'number' && configuredMax > 0
+    ? Math.max(100, Math.floor(configuredMax))
+    : DEFAULT_MAX_LOG_LINES;
+  const maxErrorLines = Math.min(DEFAULT_MAX_ERROR_LINES, maxLogLines);
 
   return {
     ...initialDashboardState,
@@ -157,6 +250,8 @@ export function createInitialDashboardState(config?: MustroConfig): DashboardSta
     services,
     globalLogs: [],
     filterOptions,
+    maxLogLines,
+    maxErrorLines,
     metrics: {
       servicesTotal: services.length,
       servicesRunning: 0,
@@ -190,6 +285,7 @@ export type DashboardAction =
   | { type: 'TOGGLE_STOP_SERVICE'; index: number }
   | { type: 'TICK_CLOCK'; time: string }
   | { type: 'APPEND_REAL_LOG'; serviceName: string; log: LogEntry }
+  | { type: 'APPEND_REAL_LOGS_BATCH'; entries: { serviceName: string; log: LogEntry }[] }
   | { type: 'PROCESS_STATUS_CHANGED'; serviceName: string; status: ServiceStatus; pid?: number; error?: string; statusText?: string }
   | { type: 'SHOW_TOAST'; message: string; durationMs?: number }
   | { type: 'HIDE_TOAST' }
@@ -503,39 +599,12 @@ export function dashboardReducer(state: DashboardState, action: DashboardAction)
     }
 
     case 'APPEND_REAL_LOG': {
-      const nextGlobal = [...state.globalLogs.slice(-200), action.log];
-      const isError = action.log.level === 'error' || action.log.level === 'ERROR';
+      return applyLogBatchToState(state, [{ serviceName: action.serviceName, log: action.log }]);
+    }
 
-      let totalErrors = 0;
-      const nextServices = state.services.map(s => {
-        if (s.name.toLowerCase() === action.serviceName.toLowerCase()) {
-          const nextLogs = [...(s.logs || []).slice(-200), action.log];
-          const nextErrors = isError
-            ? [...(s.errorLogs || []).slice(-100), action.log]
-            : (s.errorLogs || []);
-          const updatedErrors = s.errors + (isError ? 1 : 0);
-          totalErrors += updatedErrors;
-          return {
-            ...s,
-            logs: nextLogs,
-            errorLogs: nextErrors,
-            errors: updatedErrors,
-            lastError: isError ? action.log.message : s.lastError
-          };
-        }
-        totalErrors += (s.errors || 0);
-        return s;
-      });
-
-      return {
-        ...state,
-        globalLogs: nextGlobal,
-        services: nextServices,
-        metrics: {
-          ...state.metrics,
-          errorsTotal: totalErrors
-        }
-      };
+    case 'APPEND_REAL_LOGS_BATCH': {
+      if (action.entries.length === 0) return state;
+      return applyLogBatchToState(state, action.entries);
     }
 
     case 'PROCESS_STATUS_CHANGED': {
